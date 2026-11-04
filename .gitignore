@@ -9,3 +9,10 @@ annotators.json
 annotation_app/annotation_app/data/prompt_embeddings.json
 annotation_app/static/annotations.jsonl
 annotation_app/inter_annotator_review_assignments.json
+
+# Python virtual environments
+.venv/
+venv/
+
+# Backup files
+*.backup

@@ -34,6 +34,7 @@ from iaa_store import (
     list_iaa_reviews_for_export,
     save_iaa_review,
 )
+from annotations_store import initialize_annotation_storage, upsert_annotation_row
 import csv
 import io
 import random
@@ -43,6 +44,9 @@ app = Flask(__name__)
 app.secret_key = KEYS["FLASK_SECRET_KEY"]
 app.register_blueprint(auth_bp)
 initialize_iaa_storage()
+initialize_annotation_storage()
+for _existing_annotation in load_records():
+    upsert_annotation_row(json_to_row(_existing_annotation))
 
 # If set, /examples will show only these annotation IDs (in this exact order).
 # Leave empty to use automatic latest-complete sampling.
@@ -791,6 +795,7 @@ def _persist_annotation_record(record, editing_id=None):
         if not record_exists:
             write_jsonl(record)
             append_row(json_to_row(record))
+            upsert_annotation_row(json_to_row(record))
             _safe_upsert_prompt_embedding(record)
             return record["id"], "created"
 
@@ -810,11 +815,13 @@ def _persist_annotation_record(record, editing_id=None):
 
         rewrite_jsonl(updated_records)
         update_row_by_id(editing_id, json_to_row(record))
+        upsert_annotation_row(json_to_row(record))
         _safe_upsert_prompt_embedding(record)
         return editing_id, "updated"
 
     write_jsonl(record)
     append_row(json_to_row(record))
+    upsert_annotation_row(json_to_row(record))
     _safe_upsert_prompt_embedding(record)
     return record["id"], "created"
 
