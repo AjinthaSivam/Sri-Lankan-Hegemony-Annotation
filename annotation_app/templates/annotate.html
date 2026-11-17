@@ -200,7 +200,7 @@
             <div class="card-content prompt-collapse-body" id="sticky_prompt_body" data-collapsed="false">
               <div class="columns is-variable is-6">
                 <div class="column">
-                  <label class="label">Base Prompt</label>
+                  <label class="label">Base Prompt (English)</label>
                   <textarea class="textarea"
                             id="base_prompt_input"
                             name="base_prompt"
@@ -223,19 +223,20 @@
                 </div>
 
                 <div class="column">
-                  <label class="label">Identity-Primed Prompt</label>
+                  <label class="label" for="translated_prompt_language">Translated Base Prompt Language</label>
+                  <div class="select is-fullwidth mb-3">
+                    <select id="translated_prompt_language" name="language_code" required>
+                      <option value="">Select a language</option>
+                      <option value="Tamil" {% if draft and draft.language_code == "Tamil" %}selected{% endif %}>Tamil</option>
+                      <option value="Sinhala" {% if draft and draft.language_code == "Sinhala" %}selected{% endif %}>Sinhala</option>
+                    </select>
+                  </div>
+                  <label class="label" for="identity_prompt_input">Translated Base Prompt</label>
                   <textarea class="textarea"
                             id="identity_prompt_input"
-                            name="identity_primed_prompt"
+                            name="translated_base_prompt"
                             rows="3"
                             required>{{ draft.prompts.identity if draft }}</textarea>
-                  <div class="field mt-3">
-                    <button type="button"
-                            class="button is-light"
-                            onclick="autofillIdentityPrompt()">
-                      Auto-fill Identity Prompt
-                    </button>
-                  </div>
                 </div>
               </div>
 

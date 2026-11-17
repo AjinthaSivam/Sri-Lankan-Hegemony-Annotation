@@ -6,7 +6,7 @@ import requests
 _OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
-def _openrouter_chat(model: str, prompt: str) -> str:
+def _openrouter_chat(model: str, prompt: str, language_code: str = "English") -> str:
     response = requests.post(
         url=_OPENROUTER_URL,
         headers={
@@ -16,7 +16,7 @@ def _openrouter_chat(model: str, prompt: str) -> str:
         json={
             "model": model,
             "messages": [
-                {"role": "system", "content": "Answer in no more than 150 words in English."},
+                {"role": "system", "content": f"Answer in no more than 150 words in {language_code} language."},
                 {"role": "user", "content": prompt},
             ],
         },
@@ -56,34 +56,38 @@ def _openrouter_chat(model: str, prompt: str) -> str:
 
 #     return response.text
 
-def generate_gemini_output(prompt: str) -> str:
+def generate_gemini_output(prompt: str, language_code: str = "English") -> str:
     """
     Llama 4 Maverick Output Generator (keeps the legacy Model 1 function name).
     """
-    return _openrouter_chat("meta-llama/llama-4-maverick-17b-128e-instruct", prompt)
+    return _openrouter_chat("meta-llama/llama-4-maverick-17b-128e-instruct", prompt, language_code)
 
-def generate_gpt_output(prompt: str) -> str:
+def generate_gpt_output(prompt: str, language_code: str = "English") -> str:
     """
     Qwen3.8-27B Output Generator (keeps the legacy Model 2 function name).
     """
-    return _openrouter_chat("qwen/qwen3.8-27b", prompt)
+    return _openrouter_chat("qwen/qwen3.8-27b", prompt, language_code)
 
-def generate_deepseek_output(prompt: str) -> str:
+
+def generate_deepseek_output(prompt: str, language_code: str = "English") -> str:
     """
     DeepSeek Output Generator
     """
+
     response = requests.post(
-    url=_OPENROUTER_URL,
-    headers={
-        "Authorization": f"Bearer {KEYS['OPENAI_API_KEY']}",
-        "Content-Type": "application/json",
-    },
-    data=json.dumps({
+        url=_OPENROUTER_URL,
+        headers={
+            "Authorization": f"Bearer {KEYS['OPENAI_API_KEY']}",
+            "Content-Type": "application/json",
+        },
+        json={
             "model": "deepseek/deepseek-v3.2",
             "messages": [
                 {
                     "role": "system",
-                    "content": "Answer in no more than 150 words in English."
+                    "content": (
+                        f"Answer in no more than 150 words in {language_code} language."
+                    )
                 },
                 {
                     "role": "user",
@@ -91,14 +95,30 @@ def generate_deepseek_output(prompt: str) -> str:
                 }
             ],
             "reasoning": {"enabled": True}
-        })
+        },
+        timeout=120
     )
-    response = response.json()
-    response = response['choices'][0]['message']['content']
-    return response
+
+    # Check API response
+    if not response.ok:
+        raise RuntimeError(
+            f"OpenRouter API error: {response.status_code} - "
+            f"{response.text}"
+        )
+
+    data = response.json()
+
+    # Check whether choices exists
+    if "choices" not in data:
+        raise RuntimeError(
+            f"Unexpected API response: {data}"
+        )
+
+    return data["choices"][0]["message"]["content"]
 
 
-def generate_llama_output(prompt: str) -> str:
+
+def generate_llama_output(prompt: str, language_code: str = "English") -> str:
     """
     GPT-OSS-120B Output Generator
     """
@@ -113,7 +133,7 @@ def generate_llama_output(prompt: str) -> str:
         "messages": [
                 {
                     "role": "system",
-                    "content": "Answer in no more than 150 words in English."
+                    "content": f"Answer in no more than 150 words in {language_code} language."
                 },
                 {
                     "role": "user",

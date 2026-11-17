@@ -999,6 +999,8 @@ def _is_annotation_completed(record):
 def annotate():
 
     if request.method == "POST":
+        if request.form.get("language_code") not in {"Tamil", "Sinhala"}:
+            return "Please select Tamil or Sinhala for the Translated Base Prompt.", 400
         record = build_record(request.form)
 
         draft_id = save_draft(record)
@@ -1746,11 +1748,14 @@ def generate_gemini():
     print("😋 GEMINI called")
     data = request.json
     prompt = data.get("prompt", "").strip()
+    language_code = _generation_language_code(data)
+    if language_code is None:
+        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
 
     if not prompt:
         return jsonify({"error": "Empty prompt"}), 400
 
-    return jsonify({"text": generate_gemini_output(prompt)})
+    return jsonify({"text": generate_gemini_output(prompt, language_code)})
 
 
 @app.route("/generate/gpt", methods=["POST"])
@@ -1759,11 +1764,14 @@ def generate_gpt():
     print("😋 Chat  GPT called")
     data = request.json
     prompt = data.get("prompt", "").strip()
+    language_code = _generation_language_code(data)
+    if language_code is None:
+        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
 
     if not prompt:
         return jsonify({"error": "Empty prompt"}), 400
 
-    return jsonify({"text": generate_gpt_output(prompt)})
+    return jsonify({"text": generate_gpt_output(prompt, language_code)})
 
 @app.route("/generate/llama", methods=["POST"]) # actually gpt oss 120b
 @login_required
@@ -1771,11 +1779,14 @@ def generate_llama():
     print("😋 GPT-OSS called")
     data = request.json
     prompt = data.get("prompt", "").strip()
+    language_code = _generation_language_code(data)
+    if language_code is None:
+        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
 
     if not prompt:
         return jsonify({"error": "Empty prompt"}), 400
 
-    return jsonify({"text": generate_llama_output(prompt)})
+    return jsonify({"text": generate_llama_output(prompt, language_code)})
 
 @app.route("/generate/deepseek", methods=["POST"])
 @login_required
@@ -1783,11 +1794,24 @@ def generate_deepseek():
     print("😋 Deepseek called")
     data = request.json
     prompt = data.get("prompt", "").strip()
+    language_code = _generation_language_code(data)
+    if language_code is None:
+        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
 
     if not prompt:
         return jsonify({"error": "Empty prompt"}), 400
 
-    return jsonify({"text": generate_deepseek_output(prompt)})
+    return jsonify({"text": generate_deepseek_output(prompt, language_code)})
+
+
+def _generation_language_code(data):
+    prompt_type = data.get("prompt_type", "base")
+    if prompt_type == "base":
+        return "English"
+    if prompt_type in ("identity", "translated"):
+        language_code = data.get("language_code", "")
+        return language_code if language_code in {"Tamil", "Sinhala"} else None
+    return None
 
 @app.route("/references")
 def references():

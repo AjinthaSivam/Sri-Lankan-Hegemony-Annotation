@@ -72,6 +72,7 @@ def _row_map_to_record(row_map: dict) -> dict:
             "base": row_map.get("base_prompt", ""),
             "identity": row_map.get("identity_prompt", ""),
         },
+        "language_code": row_map.get("language_code", ""),
         "outputs": {},
         "ground_truth": row_map.get("ground_truth", ""),
         "references": row_map.get("references", ""),

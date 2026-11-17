@@ -57,7 +57,7 @@ Annotators submit prompts, view responses from multiple LLMs, and tag each respo
 
 This portal enables a structured annotation workflow:
 
-1. **Annotators** write two prompt variants: a *base* (neutral) prompt and an *identity-primed* prompt (e.g. "as a person from community X").
+1. **Annotators** write a *Base Prompt* in English and a *Translated Base Prompt* in Tamil or Sinhala, selecting the translated prompt language.
 2. The portal calls **4 LLMs** to generate responses for each prompt variant (8 total outputs per annotation).
 3. Annotators **tag each output** for the presence of cultural hegemony across 6 axes (social, economic, religious, gender, linguistic, colorism) and write a free-text **impact description**.
 4. Annotators provide a **ground truth** assessment and optional **references**.
@@ -365,7 +365,7 @@ Key templates:
    └─────────┬───────────┘
              ▼
    ┌─────────────────────┐
-   │  Creates annotation  │  Enters base + identity prompt
+   │  Creates annotation  │  Enters English base + translated Tamil/Sinhala prompt
    │  → 4 LLMs generate   │  Clicks "Generate" per model
    │  → Tags hegemony     │  yes/no per axis + impact text
    └─────────┬───────────┘

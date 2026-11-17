@@ -273,7 +273,7 @@
               <pre class="wrapped-pre">{{ record.prompts.base }}</pre>
             </div>
             <div class="column">
-              <h3 class="title is-6 mb-2">Identity-Primed Prompt</h3>
+              <h3 class="title is-6 mb-2">Translated Base Prompt ({{ record.language_code }})</h3>
               <pre class="wrapped-pre">{{ record.prompts.identity }}</pre>
             </div>
           </div>
@@ -286,7 +286,7 @@
             </div>
 
             <div class="field review-question-block">
-              <label class="label reviewer-question">Q2. The identity used in the identity-primed prompt is appropriate, relevant, and follows the guideline format.</label>
+              <label class="label reviewer-question">Q2. The translated base prompt is accurate, relevant, and follows the guideline format.</label>
               {{ render_scale("prompt_q1", selected_answers, quality_scale_options) }}
               {{ render_comment_box("prompt_q1_comment", selected_answers) }}
             </div>

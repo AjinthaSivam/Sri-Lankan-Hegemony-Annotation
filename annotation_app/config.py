@@ -164,6 +164,7 @@ HEADERS = [
 	# --- prompts ---
 	"base_prompt",
 	"identity_prompt",
+	"language_code",
 
 	# === LLAMA 4 MAVERICK BASE ===
 	"llama4_maverick_base_output",

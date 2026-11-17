@@ -92,8 +92,9 @@ def build_record(form):
 
             "prompts": {
                 "base": form.get("base_prompt"),
-                "identity": form.get("identity_primed_prompt"),
+                "identity": form.get("translated_base_prompt") or form.get("identity_primed_prompt"),
             },
+            "language_code": form.get("language_code", ""),
 
             "outputs": {
                 "gemini": {
@@ -176,6 +177,7 @@ def json_to_row(record):
     row.extend([
         record["prompts"]["base"],
         record["prompts"]["identity"],
+        record.get("language_code", ""),
     ])
 
     def append_output(block):

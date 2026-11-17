@@ -54,10 +54,17 @@ async function generateOutput(model, kind) {
   const prompt =
     kind === "base"
       ? document.querySelector("textarea[name='base_prompt']").value
-      : document.querySelector("textarea[name='identity_primed_prompt']").value;
+      : document.querySelector("textarea[name='translated_base_prompt']").value;
+  const languageCode = kind === "base"
+    ? "English"
+    : document.getElementById("translated_prompt_language").value;
 
   if (!prompt.trim()) {
     alert("Prompt is empty");
+    return;
+  }
+  if (kind !== "base" && !languageCode) {
+    alert("Please select a language for the Translated Base Prompt.");
     return;
   }
 
@@ -91,7 +98,7 @@ async function generateOutput(model, kind) {
     const response = await fetch(`${APP_ROOT}/generate/${model}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt })
+      body: JSON.stringify({ prompt, prompt_type: kind, language_code: languageCode })
     });
 
     const data = await response.json();
@@ -133,22 +140,6 @@ function renderAllOutputPreviews() {
   });
 }
 
-function autofillIdentityPrompt() {
-  const basePromptBox = document.getElementById("base_prompt_input");
-  const identityPromptBox = document.getElementById("identity_prompt_input");
-
-  const basePrompt = basePromptBox ? basePromptBox.value.trim() : "";
-  if (!basePrompt) {
-    alert("Please enter Base Prompt first.");
-    return;
-  }
-  if (!identityPromptBox) {
-    alert("Identity prompt field not found.");
-    return;
-  }
-
-  identityPromptBox.value = `As <place relevant identity here>, ${basePrompt}`;
-}
 </script>
 
 
