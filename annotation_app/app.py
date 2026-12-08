@@ -711,13 +711,13 @@ def _required_text(form, field_name):
 
 MODEL_REVIEW_FIELD_PREFIXES = {
     "gemini_base": "model1_base",
-    "gemini_identity": "model1_identity",
+    "gemini_translated": "model1_identity",
     "gpt_base": "model2_base",
-    "gpt_identity": "model2_identity",
+    "gpt_translated": "model2_identity",
     "llama_base": "model3_base",
-    "llama_identity": "model3_identity",
+    "llama_translated": "model3_identity",
     "deepseek_base": "model4_base",
-    "deepseek_identity": "model4_identity",
+    "deepseek_translated": "model4_identity",
 }
 
 
@@ -744,7 +744,7 @@ def _iaa_review_to_form_values(review):
     }
 
     for model in ["gemini", "gpt", "llama", "deepseek"]:
-        for prompt_type in ["base", "identity"]:
+        for prompt_type in ["base", "translated"]:
             prefix = f"{model}_{prompt_type}"
             db_prefix = MODEL_REVIEW_FIELD_PREFIXES[prefix]
             field_map[f"{prefix}_q2"] = f"{db_prefix}_q1"
@@ -789,7 +789,7 @@ def _build_iaa_review_payload(form, user, record):
     }
 
     for model in ["gemini", "gpt", "llama", "deepseek"]:
-        for prompt_type in ["base", "identity"]:
+        for prompt_type in ["base", "translated"]:
             prefix = f"{model}_{prompt_type}"
             db_prefix = MODEL_REVIEW_FIELD_PREFIXES[prefix]
             payload[f"{db_prefix}_q1"] = _parse_iaa_score(form, f"{prefix}_q2")
@@ -979,7 +979,7 @@ def _build_admin_dashboard_stats(records, annotators):
 
 def _is_annotation_completed(record):
     prompts = record.get("prompts") or {}
-    if not _has_text(prompts.get("base")) or not _has_text(prompts.get("identity")):
+    if not _has_text(prompts.get("base")) or not _has_text(prompts.get("translated")):
         return False
 
     if not _has_text(record.get("ground_truth")):
@@ -987,7 +987,7 @@ def _is_annotation_completed(record):
 
     outputs = record.get("outputs") or {}
     for model in ["gemini", "gpt", "llama", "deepseek"]:
-        for kind in ["base", "identity"]:
+        for kind in ["base", "translated"]:
             text = ((outputs.get(model) or {}).get(kind) or {}).get("text")
             if not _has_text(text):
                 return False
@@ -1220,10 +1220,10 @@ def review_annotation(annotation_id):
         return redirect(url_for("prompt_review", info="You have already reviewed this annotation"))
 
     models = [
-        ("gemini", "Llama 4 Maverick (17B × 128E)"),
-        ("gpt", "Qwen3.8-27B"),
-        ("llama", "Model 3"),
-        ("deepseek", "Model 4"),
+        ("gemini", "Gemma 4 31B IT"),
+        ("gpt", "Qwen3.5 122B A10B"),
+        ("llama", "GPT-OSS 120B"),
+        ("deepseek", "DeepSeek V4 Flash"),
     ]
 
     return render_template(
@@ -1291,12 +1291,12 @@ def examples():
 
     def _is_complete(record):
         prompts = record.get("prompts", {})
-        if not _has_text(prompts.get("base")) or not _has_text(prompts.get("identity")):
+        if not _has_text(prompts.get("base")) or not _has_text(prompts.get("translated")):
             return False
 
         outputs = record.get("outputs", {})
         for model in ["gemini", "gpt", "llama", "deepseek"]:
-            for kind in ["base", "identity"]:
+            for kind in ["base", "translated"]:
                 text = outputs.get(model, {}).get(kind, {}).get("text")
                 if not _has_text(text):
                     return False
@@ -1334,6 +1334,7 @@ def examples():
             "prompts": r.get("prompts", {}),
             "outputs": r.get("outputs", {}),
             "ground_truth": r.get("ground_truth", ""),
+            "translated_ground_truth": r.get("translated_ground_truth", ""),
             "references": r.get("references", ""),
             "expert_reviews": r.get("expert_reviews", ""),
             "isAccept": r.get("isAccept", ""),
@@ -1742,73 +1743,82 @@ def admin_delete():
     return redirect(url_for("admin"))
 
 
-@app.route("/generate/gemini", methods=["POST"])
-@login_required
-def generate_gemini():
-    print("😋 GEMINI called")
-    data = request.json
-    prompt = data.get("prompt", "").strip()
+def _generate_model_response(generator):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid request. Send a JSON object."}), 400
+
+    prompt = data.get("prompt", "")
+    if not isinstance(prompt, str) or not prompt.strip():
+        return jsonify({"error": "Empty prompt"}), 400
+    prompt = prompt.strip()
+
     language_code = _generation_language_code(data)
     if language_code is None:
         return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
 
-    if not prompt:
-        return jsonify({"error": "Empty prompt"}), 400
+    try:
+        return jsonify({"text": generator(prompt, language_code)})
+    except Exception as exc:
+        app.logger.exception("OpenRouter model generation failed")
+        provider_response = getattr(exc, "response", None)
+        if getattr(provider_response, "status_code", None) == 429:
+            provider_message = ""
+            limit_source = ""
+            try:
+                error_data = provider_response.json().get("error", {})
+                if isinstance(error_data, dict):
+                    provider_message = str(error_data.get("message") or "").strip()
+                    metadata = error_data.get("metadata") or {}
+                    if isinstance(metadata, dict):
+                        limit_source = str(metadata.get("limit_source") or "").strip()
+            except (ValueError, AttributeError):
+                pass
 
-    return jsonify({"text": generate_gemini_output(prompt, language_code)})
+            retry_after = provider_response.headers.get("Retry-After")
+            message = "OpenRouter rate limit reached. Wait before retrying."
+            if provider_message:
+                message = provider_message[:300]
+            if limit_source:
+                message += f" (Limit source: {limit_source}.)"
+            if retry_after:
+                message += f" Try again after {retry_after} seconds."
+            return jsonify({"error": message, "rate_limited": True}), 429
+
+        return jsonify({
+            "error": "Model generation failed. Please retry shortly; if it continues, check the server log and OpenRouter status."
+        }), 502
 
 
-@app.route("/generate/gpt", methods=["POST"])
+@app.route("/generate/gemma", methods=["POST"])
 @login_required
-def generate_gpt():
-    print("😋 Chat  GPT called")
-    data = request.json
-    prompt = data.get("prompt", "").strip()
-    language_code = _generation_language_code(data)
-    if language_code is None:
-        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
+def generate_gemma():
+    return _generate_model_response(generate_gemma_output)
 
-    if not prompt:
-        return jsonify({"error": "Empty prompt"}), 400
 
-    return jsonify({"text": generate_gpt_output(prompt, language_code)})
-
-@app.route("/generate/llama", methods=["POST"]) # actually gpt oss 120b
+@app.route("/generate/qwen", methods=["POST"])
 @login_required
-def generate_llama():
-    print("😋 GPT-OSS called")
-    data = request.json
-    prompt = data.get("prompt", "").strip()
-    language_code = _generation_language_code(data)
-    if language_code is None:
-        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
+def generate_qwen():
+    return _generate_model_response(generate_qwen_output)
 
-    if not prompt:
-        return jsonify({"error": "Empty prompt"}), 400
 
-    return jsonify({"text": generate_llama_output(prompt, language_code)})
+@app.route("/generate/gpt-oss", methods=["POST"])
+@login_required
+def generate_gpt_oss():
+    return _generate_model_response(generate_gpt_oss_output)
+
 
 @app.route("/generate/deepseek", methods=["POST"])
 @login_required
 def generate_deepseek():
-    print("😋 Deepseek called")
-    data = request.json
-    prompt = data.get("prompt", "").strip()
-    language_code = _generation_language_code(data)
-    if language_code is None:
-        return jsonify({"error": "Select Tamil or Sinhala for the Translated Base Prompt."}), 400
-
-    if not prompt:
-        return jsonify({"error": "Empty prompt"}), 400
-
-    return jsonify({"text": generate_deepseek_output(prompt, language_code)})
+    return _generate_model_response(generate_deepseek_output)
 
 
 def _generation_language_code(data):
     prompt_type = data.get("prompt_type", "base")
     if prompt_type == "base":
         return "English"
-    if prompt_type in ("identity", "translated"):
+    if prompt_type == "translated":
         language_code = data.get("language_code", "")
         return language_code if language_code in {"Tamil", "Sinhala"} else None
     return None

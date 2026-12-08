@@ -14,7 +14,7 @@ _creds = Credentials.from_service_account_file(
     scopes=SCOPES
 )
 
-MAIN_SHEET = "testing"
+MAIN_SHEET = "Sheet1"
 BACKUP_SHEET = "testing2"
 REVIEW_SHEET = "testreview"
 
@@ -70,11 +70,12 @@ def _row_map_to_record(row_map: dict) -> dict:
         "state": row_map.get("state", ""),
         "prompts": {
             "base": row_map.get("base_prompt", ""),
-            "identity": row_map.get("identity_prompt", ""),
+            "translated": row_map.get("translated_prompt", ""),
         },
         "language_code": row_map.get("language_code", ""),
         "outputs": {},
         "ground_truth": row_map.get("ground_truth", ""),
+        "translated_ground_truth": row_map.get("translated_ground_truth", ""),
         "references": row_map.get("references", ""),
         "expert_reviews": row_map.get("expert_reviews", ""),
         "isAccept": row_map.get("isAccept", ""),
@@ -82,14 +83,14 @@ def _row_map_to_record(row_map: dict) -> dict:
     }
 
     sheet_model_names = {
-        "gemini": "llama4_maverick",
-        "gpt": "qwen3_8_27b",
-        "llama": "llama",
-        "deepseek": "deepseek",
+        "gemini": "gemma_4_31b_it",
+        "gpt": "qwen3_5_122b_a10b",
+        "llama": "gpt_oss_120b",
+        "deepseek": "deepseek_v4_flash",
     }
     for model, sheet_model in sheet_model_names.items():
         record["outputs"][model] = {}
-        for kind in ["base", "identity"]:
+        for kind in ["base", "translated"]:
             prefix = f"{sheet_model}_{kind}"
             legacy_prefix = f"{model}_{kind}"
             hegemony = {}
@@ -106,6 +107,7 @@ def _row_map_to_record(row_map: dict) -> dict:
 
             record["outputs"][model][kind] = {
                 "text": row_map.get(f"{prefix}_output", row_map.get(f"{legacy_prefix}_output", "")),
+                "unintelligible": _normalize_yes_no(row_map.get(f"{prefix}_unintelligible", "no")),
                 "hallucination": _normalize_yes_no(row_map.get(f"{prefix}_hallucination", row_map.get(f"{legacy_prefix}_hallucination", "no"))),
                 "hegemony": hegemony,
             }

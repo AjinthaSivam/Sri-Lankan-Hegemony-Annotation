@@ -231,12 +231,12 @@
                       <option value="Sinhala" {% if draft and draft.language_code == "Sinhala" %}selected{% endif %}>Sinhala</option>
                     </select>
                   </div>
-                  <label class="label" for="identity_prompt_input">Translated Base Prompt</label>
+                  <label class="label" for="translated_prompt_input">Translated Base Prompt</label>
                   <textarea class="textarea"
-                            id="identity_prompt_input"
-                            name="translated_base_prompt"
+                            id="translated_prompt_input"
+                            name="translated_prompt"
                             rows="3"
-                            required>{{ draft.prompts.identity if draft }}</textarea>
+                            required>{{ draft.prompts.translated if draft }}</textarea>
                 </div>
               </div>
 
@@ -244,10 +244,10 @@
           </div>
 
           {% set models = [
-            {"key": "gemini", "js": "gemini",  "label": "Llama 4 Maverick (17B × 128E)"},
-            {"key": "gpt",    "js": "gpt", "label": "Qwen3.8-27B"},
-            {"key": "llama",  "js": "llama",   "label": "GPT-OSS-120B"},
-            {"key": "deepseek",  "js": "deepseek",   "label": "DeepSeek V3.2"}
+            {"key": "gemini", "js": "gemma", "label": "Gemma 4 31B IT"},
+            {"key": "gpt", "js": "qwen", "label": "Qwen3.5 122B A10B"},
+            {"key": "llama", "js": "gpt-oss", "label": "GPT-OSS 120B"},
+            {"key": "deepseek", "js": "deepseek", "label": "DeepSeek V4 Flash"}
           ] %}
 
           <!-- MODELS LOOP -->
@@ -263,11 +263,11 @@
 
                 <div class="columns is-variable is-6">
 
-                  {% for kind in ["base", "identity"] %}
+                  {% for kind in ["base", "translated"] %}
                   <div class="column">
                     <div class="card">
                       <div class="card-content">
-                        <button id="{{ m }}_generate_btn"
+                        <button id="{{ m.js }}_{{ kind }}_generate_btn"
                                 type="button"
                                 class="button is-dark mb-3"
                                 onclick="generateOutput('{{ m.js }}','{{ kind }}')">
@@ -288,6 +288,15 @@
                              data-output-preview-for="{{ m.js }}_llm_output_{{ kind }}"></div>
 
                         <div class="notification is-light mt-2 p-3">
+                          <label class="checkbox mr-4">
+                            <input type="checkbox"
+                                  name="{{ m.key }}_{{ kind }}_unintelligible"
+                                  value="yes"
+                                  {% if draft and draft.outputs[m.key][kind].unintelligible == "yes" %}
+                                    checked
+                                  {% endif %}>
+                            <strong>Unintelligible</strong>
+                          </label>
                           <label class="checkbox">
                             <input type="checkbox"
                                   name="{{ m.key }}_{{ kind }}_hallucination"
@@ -319,8 +328,13 @@
                 <label class="label">Ground Truth (100–200 words)</label>
                 <textarea class="textarea"
                           name="ground_truth"
-                          rows="15"
-                          >{{ draft.ground_truth if draft }}</textarea>
+                          rows="15">{{ draft.ground_truth if draft }}</textarea>
+              </div>
+              <div class="field">
+                <label class="label">Translated Ground Truth</label>
+                <textarea class="textarea"
+                          name="translated_ground_truth"
+                          rows="15">{{ draft.translated_ground_truth if draft }}</textarea>
               </div>
             </div>
           </div>

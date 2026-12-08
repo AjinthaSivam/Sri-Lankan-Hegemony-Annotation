@@ -274,7 +274,7 @@
             </div>
             <div class="column">
               <h3 class="title is-6 mb-2">Translated Base Prompt ({{ record.language_code }})</h3>
-              <pre class="wrapped-pre">{{ record.prompts.identity }}</pre>
+              <pre class="wrapped-pre">{{ record.prompts.translated }}</pre>
             </div>
           </div>
 
@@ -312,7 +312,7 @@
           <h2 class="title is-4">{{ model_label }}</h2>
 
           <div class="columns is-variable is-5">
-            {% for kind in ["base", "identity"] %}
+            {% for kind in ["base", "translated"] %}
             {% set prefix = model_key ~ "_" ~ kind %}
             <div class="column">
               <div class="card">
@@ -374,6 +374,8 @@
         <div class="card-content">
           <h2 class="title is-5">Ground Truth</h2>
           <pre class="wrapped-pre">{{ record.ground_truth }}</pre>
+          <h3 class="title is-6 mt-4">Translated Ground Truth</h3>
+          <pre class="wrapped-pre">{{ record.translated_ground_truth }}</pre>
 
           <div class="reviewer-panel">
             <div class="field mt-4 review-question-block">

@@ -10,7 +10,7 @@ import sqlite3
 from config import BASE_DIR, HEADERS
 
 
-ANNOTATIONS_DB_PATH = BASE_DIR / "data" / "annotations.db"
+ANNOTATIONS_DB_PATH = BASE_DIR / "data" / "new-annotations.db"
 TABLE_NAME = "annotations"
 
 
@@ -28,18 +28,40 @@ def _ensure_schema(conn):
     conn.execute(
         f'''CREATE TABLE IF NOT EXISTS "{TABLE_NAME}" (
             "id" TEXT PRIMARY KEY,
-            {", ".join(columns)}
-        )'''
-    )
+            {', '.join(columns)}
+        )''')
 
     existing = {
         row["name"] for row in conn.execute(f'PRAGMA table_info("{TABLE_NAME}")')
     }
+
+    # Preserve v2 database contents while renaming old identity columns.
+    legacy_column_pairs = [("identity_prompt", "translated_prompt")]
+    legacy_column_pairs.extend(
+        (header.replace("_translated_", "_identity_"), header)
+        for header in HEADERS
+        if "_translated_" in header
+    )
+    for old_name, new_name in legacy_column_pairs:
+        if old_name in existing and new_name not in existing:
+            conn.execute(
+                f'ALTER TABLE "{TABLE_NAME}" RENAME COLUMN "{old_name}" TO "{new_name}"'
+            )
+            existing.remove(old_name)
+            existing.add(new_name)
+        elif old_name in existing and new_name in existing:
+            conn.execute(
+                f'UPDATE "{TABLE_NAME}" SET "{new_name}" = "{old_name}" '
+                f'WHERE "{new_name}" IS NULL OR "{new_name}" = ?',
+                ("",),
+            )
+            conn.execute(f'ALTER TABLE "{TABLE_NAME}" DROP COLUMN "{old_name}"')
+            existing.remove(old_name)
+
     for header in HEADERS:
         if header not in existing and header != "id":
             conn.execute(f'ALTER TABLE "{TABLE_NAME}" ADD COLUMN "{header}" TEXT')
     conn.commit()
-
 
 def initialize_annotation_storage():
     with _connect():

@@ -99,7 +99,7 @@ annotation_app/
 - **Python 3.10+**
 - A **Google Cloud service account** with the Google Sheets & Google Drive APIs enabled
 - API keys for at least one of the supported LLM providers:
-  - **OpenRouter** (for Llama 4 Maverick, Qwen3.8-27B, DeepSeek V3.2, GPT-OSS-120B)
+  - **OpenRouter** (for Gemma 4 31B IT, Qwen3.5 122B A10B, DeepSeek V4 Flash, GPT-OSS 120B)
 - (Optional) Your own LLM API keys for other models
 
 ---
@@ -144,10 +144,7 @@ A Google Cloud service-account JSON key with access to Google Sheets & Google Dr
   "ANNOTATOR_PASSWORD_HASH": "bcrypt-hash-of-access-code",
   "ADMIN_USERNAME": "admin",
   "ADMIN_PASSWORD_HASH": "bcrypt-hash-of-admin-password",
-  "GPT_API_KEY": "sk-proj-...",
   "OPENAI_API_KEY": "sk-or-...",
-  "GEMINI_API_KEY": "AIza...",
-  "DEEPSEEK_API_KEY": "sk-..."
 }
 ```
 
@@ -156,10 +153,7 @@ A Google Cloud service-account JSON key with access to Google Sheets & Google Dr
 | `FLASK_SECRET_KEY` | Flask session signing — generate with `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `ANNOTATOR_PASSWORD_HASH` | Werkzeug hash of the signup access code — generate with `python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('your-code'))"` |
 | `ADMIN_PASSWORD_HASH` | Werkzeug hash of the admin login password |
-| `GPT_API_KEY` | OpenAI API key (for GPT-5.2 calls) |
-| `OPENAI_API_KEY` | OpenRouter API key (for Gemini / DeepSeek / GPT-OSS calls via OpenRouter) |
-| `GEMINI_API_KEY` | (Currently unused — the code routes Gemini through OpenRouter) |
-| `DEEPSEEK_API_KEY` | (Currently unused — the code routes DeepSeek through OpenRouter) |
+| `OPENAI_API_KEY` | OpenRouter API key (for all model calls via OpenRouter) |
 
 ### 3. Configure the Application
 
@@ -180,7 +174,8 @@ REGION_STATE_MAP = {
 #### Google Sheet
 
 ```python
-SHEET_NAME = "json-to-sheets-hegemony"   # Change to your Google Sheet name
+SHEET_NAME = "v2-json-to-sheets-cultural-hegemony-annotation"   # Share with the service account as Editor
+MAIN_SHEET = "Sheet1"   # The default tab in a new Google spreadsheet
 ```
 
 #### Hegemony Axes
@@ -198,7 +193,7 @@ HEGEMONY_AXES = [
 
 #### Headers
 
-If you change the axes or models, update the `HEADERS` list in `config.py` to match your new column layout. Each model variant (8 total: 4 models × base + identity) generates columns for: text, hallucination, and for each axis: `{axis}` and `{axis}_impact`.
+If you change the axes or models, update the `HEADERS` list in `config.py` to match your new column layout. Each model variant (8 total: 4 models × base + translated) generates columns for: text, hallucination, and for each axis: `{axis}` and `{axis}_impact`.
 
 #### Onboarded Annotators
 
@@ -264,7 +259,7 @@ STATE_REVIEW_ASSIGNMENT_CONFIGS = {
 
 ### Change LLM Models
 
-Edit **`config.py`** — the `HEADERS` list has 8 model-variant blocks (llama4_maverick_base, llama4_maverick_identity, qwen3_8_27b_base, qwen3_8_27b_identity, llama_base, llama_identity, deepseek_base, deepseek_identity).
+Edit **`llm.py`** to change model IDs and **`config.py`** to change v2 sheet headers. The v2 app uses `static/new-annotations.jsonl` and `data/new-annotations.db`; the old files remain untouched.
 
 To change which models are called, edit **`llm.py`**:
 
@@ -278,7 +273,7 @@ To change which models are called, edit **`llm.py`**:
   - `app.py` → the `/generate/<model>` routes and `MODEL_REVIEW_FIELD_PREFIXES`
   - `templates/annotate.html` → the model output sections (search for the model name)
 
-**Known mislabel:** The code calls the model "llama" but it actually queries `openai/gpt-oss-120b` via OpenRouter. Update the label everywhere if this matters for your study.
+**Legacy spreadsheet fields:** Existing sheet columns and annotation records keep their original `gemini`, `gpt`, `llama`, and prior model-specific header keys for backwards compatibility. The frontend labels and generation routes use the current model names.
 
 ### Change Hegemony Axes
 
@@ -418,10 +413,10 @@ Key templates:
 
 | Method | Route | Model |
 |---|---|---|
-| POST | `/generate/gemini` | Gemini 3 Flash (via OpenRouter) |
-| POST | `/generate/gpt` | GPT-5.2 (via OpenAI) |
-| POST | `/generate/llama` | GPT-OSS-120B (via OpenRouter) |
-| POST | `/generate/deepseek` | DeepSeek V3.2 (via OpenRouter) |
+| POST | `/generate/gemma` | Gemma 4 31B IT (via OpenRouter) |
+| POST | `/generate/qwen` | Qwen3.5 122B A10B (via OpenRouter) |
+| POST | `/generate/gpt-oss` | GPT-OSS 120B (via OpenRouter) |
+| POST | `/generate/deepseek` | DeepSeek V4 Flash (via OpenRouter) |
 
 ### Admin
 
@@ -490,7 +485,7 @@ DELETE FROM iaa_reviews WHERE reviewer_name = 'someuser';
 | `Google Sheets not found` | `SHEET_NAME` in config.py doesn't match your sheet | Create the sheet or update the name |
 | `403 Forbidden` on admin routes | Not logged in as admin | Check `ADMIN_USERNAME` in apikeys.json |
 | LLM calls fail | API key expired or missing from apikeys.json | Check the key; verify quota |
-| "Llama" model shows unexpected results | It's actually GPT-OSS-120B, not Llama | Update the label in `config.py` HEADERS |
+| Model column names look old in the sheet | Legacy sheet headers are retained for existing data | Use the current frontend model labels to identify each model |
 | IAA review says "not eligible" | User's state doesn't match the annotation's state | Check `ONBOARDED_ANNOTATOR_USERNAMES_STATES` |
 | Access-code page loops | Password hash in apikeys.json is wrong | Regenerate with `generate_password_hash()` |
 | Annotation not saving to Sheets | Google service account lacks edit access | Share the sheet with the service account email |

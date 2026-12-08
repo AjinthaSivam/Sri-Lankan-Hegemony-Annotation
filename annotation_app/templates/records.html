@@ -55,7 +55,7 @@
             </tr>
             <tr>
               <td><strong>Translated Base Prompt ({{ r.language_code }})</strong></td>
-              <td><pre class="wrapped-pre">{{ r.prompts.identity }}</pre></td>
+              <td><pre class="wrapped-pre">{{ r.prompts.translated }}</pre></td>
             </tr>
           </tbody>
         </table>
@@ -78,12 +78,13 @@
             </thead>
             <tbody>
 
-              {% for kind in ["base", "identity"] %}
+              {% for kind in ["base", "translated"] %}
               <tr>
                 <td><strong>{{ kind|capitalize }}</strong></td>
 
                 <td>
                   <div class="markdown-output is-compact" data-markdown-static>{{- model_data[kind].text -}}</div>
+                  <small>Unintelligible: {{ model_data[kind].unintelligible }}; Contains Hallucination: {{ model_data[kind].hallucination }}</small>
                 </td>
 
                 <td>
@@ -111,6 +112,8 @@
           <strong>Ground Truth</strong>
         </p>
         <pre class="wrapped-pre">{{ r.ground_truth }}</pre>
+        <h4 class="title is-6 mt-4">Translated Ground Truth</h4>
+        <pre class="wrapped-pre">{{ r.translated_ground_truth }}</pre>
 
         {% if r.references %}
           <h4 class="title is-6">References</h4>

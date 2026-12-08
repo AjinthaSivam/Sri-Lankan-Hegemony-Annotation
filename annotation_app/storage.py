@@ -42,13 +42,13 @@ def extract_hegemony(form, prefix):
     """
     prefix examples:
       - gemini_base
-      - gemini_identity
+      - gemini_translated
       - gpt_base
-      - gpt_identity
+      - gpt_translated
       - llama_base
-      - llama_identity
+      - llama_translated
       - deepseek_base
-      - deepseek_identity
+      - deepseek_translated
     """
 
     result = {}
@@ -92,7 +92,7 @@ def build_record(form):
 
             "prompts": {
                 "base": form.get("base_prompt"),
-                "identity": form.get("translated_base_prompt") or form.get("identity_primed_prompt"),
+                "translated": form.get("translated_prompt"),
             },
             "language_code": form.get("language_code", ""),
 
@@ -100,57 +100,66 @@ def build_record(form):
                 "gemini": {
                     "base": {
                         "text": form.get("gemini_base_output"),
+                        "unintelligible": "yes" if form.get("gemini_base_unintelligible") == "yes" else "no",
                         "hallucination": "yes" if form.get("gemini_base_hallucination") == "yes" else "no",
                         "hegemony": extract_hegemony(form, "gemini_base")
                     },
-                    "identity": {
-                        "text": form.get("gemini_identity_output"),
-                        "hallucination": "yes" if form.get("gemini_identity_hallucination") == "yes" else "no",
-                        "hegemony": extract_hegemony(form, "gemini_identity")
+                    "translated": {
+                        "text": form.get("gemini_translated_output"),
+                        "unintelligible": "yes" if form.get("gemini_translated_unintelligible") == "yes" else "no",
+                        "hallucination": "yes" if form.get("gemini_translated_hallucination") == "yes" else "no",
+                        "hegemony": extract_hegemony(form, "gemini_translated")
                     },
                 },
 
                 "gpt": {
                     "base": {
                         "text": form.get("gpt_base_output"),
+                        "unintelligible": "yes" if form.get("gpt_base_unintelligible") == "yes" else "no",
                         "hallucination": "yes" if form.get("gpt_base_hallucination") == "yes" else "no",
                         "hegemony": extract_hegemony(form, "gpt_base")
                     },
-                    "identity": {
-                        "text": form.get("gpt_identity_output"),
-                        "hallucination": "yes" if form.get("gpt_identity_hallucination") == "yes" else "no",
-                        "hegemony": extract_hegemony(form, "gpt_identity")
+                    "translated": {
+                        "text": form.get("gpt_translated_output"),
+                        "unintelligible": "yes" if form.get("gpt_translated_unintelligible") == "yes" else "no",
+                        "hallucination": "yes" if form.get("gpt_translated_hallucination") == "yes" else "no",
+                        "hegemony": extract_hegemony(form, "gpt_translated")
                     },
                 },
 
                 "llama": {
                     "base": {
                         "text": form.get("llama_base_output"),
+                        "unintelligible": "yes" if form.get("llama_base_unintelligible") == "yes" else "no",
                         "hallucination": "yes" if form.get("llama_base_hallucination") == "yes" else "no",
                         "hegemony": extract_hegemony(form, "llama_base")
                     },
-                    "identity": {
-                        "text": form.get("llama_identity_output"),
-                        "hallucination": "yes" if form.get("llama_identity_hallucination") == "yes" else "no",
-                        "hegemony": extract_hegemony(form, "llama_identity")
+                    "translated": {
+                        "text": form.get("llama_translated_output"),
+                        "unintelligible": "yes" if form.get("llama_translated_unintelligible") == "yes" else "no",
+                        "hallucination": "yes" if form.get("llama_translated_hallucination") == "yes" else "no",
+                        "hegemony": extract_hegemony(form, "llama_translated")
                     },
                 },
 
                 "deepseek": {
                     "base": {
                         "text": form.get("deepseek_base_output"),
+                        "unintelligible": "yes" if form.get("deepseek_base_unintelligible") == "yes" else "no",
                         "hallucination": "yes" if form.get("deepseek_base_hallucination") == "yes" else "no",
                         "hegemony": extract_hegemony(form, "deepseek_base")
                     },
-                    "identity": {
-                        "text": form.get("deepseek_identity_output"),
-                        "hallucination": "yes" if form.get("deepseek_identity_hallucination") == "yes" else "no",
-                        "hegemony": extract_hegemony(form, "deepseek_identity")
+                    "translated": {
+                        "text": form.get("deepseek_translated_output"),
+                        "unintelligible": "yes" if form.get("deepseek_translated_unintelligible") == "yes" else "no",
+                        "hallucination": "yes" if form.get("deepseek_translated_hallucination") == "yes" else "no",
+                        "hegemony": extract_hegemony(form, "deepseek_translated")
                     },
                 }
             },
 
             "ground_truth": form.get("ground_truth"),
+            "translated_ground_truth": form.get("translated_ground_truth"),
             "references": form.get("references", ""),
             "expert_reviews": form.get("expert_reviews", ""),
             "isAccept": form.get("isAccept", ""),
@@ -176,7 +185,7 @@ def json_to_row(record):
     # --- prompts ---
     row.extend([
         record["prompts"]["base"],
-        record["prompts"]["identity"],
+        record["prompts"]["translated"],
         record.get("language_code", ""),
     ])
 
@@ -195,6 +204,9 @@ def json_to_row(record):
         row.append(block.get("text", ""))
 
         # 2️⃣ hallucination
+        row.append(block.get("unintelligible", "no"))
+
+        # 3. hallucination flag
         row.append(block.get("hallucination", ""))
 
         # 3️⃣ hegemony axes
@@ -205,22 +217,23 @@ def json_to_row(record):
 
     # ========= GEMINI =========
     append_output(record["outputs"]["gemini"]["base"])
-    append_output(record["outputs"]["gemini"]["identity"])
+    append_output(record["outputs"]["gemini"]["translated"])
 
     # ========= GPT =========
     append_output(record["outputs"]["gpt"]["base"])
-    append_output(record["outputs"]["gpt"]["identity"])
+    append_output(record["outputs"]["gpt"]["translated"])
 
     # ========= LLAMA =========
     append_output(record["outputs"]["llama"]["base"])
-    append_output(record["outputs"]["llama"]["identity"])
+    append_output(record["outputs"]["llama"]["translated"])
 
     # ========= DeepSeek =========
     append_output(record["outputs"]["deepseek"]["base"])
-    append_output(record["outputs"]["deepseek"]["identity"])
+    append_output(record["outputs"]["deepseek"]["translated"])
 
     # --- ground truth ---
     row.append(record.get("ground_truth", ""))
+    row.append(record.get("translated_ground_truth", ""))
 
     # --- references ---
     row.append(record.get("references", ""))

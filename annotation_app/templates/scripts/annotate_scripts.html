@@ -54,7 +54,7 @@ async function generateOutput(model, kind) {
   const prompt =
     kind === "base"
       ? document.querySelector("textarea[name='base_prompt']").value
-      : document.querySelector("textarea[name='translated_base_prompt']").value;
+      : document.querySelector("textarea[name='translated_prompt']").value;
   const languageCode = kind === "base"
     ? "English"
     : document.getElementById("translated_prompt_language").value;
@@ -70,10 +70,7 @@ async function generateOutput(model, kind) {
 
   // 2. Target the correct output textarea
   // IDs:
-  // gemini_llm_output_base
-  // gemini_llm_output_identity
-  // chatgpt_llm_output_base
-  // chatgpt_llm_output_identity
+  // Model output IDs follow the model key passed from annotate.html.
   const btn = document.getElementById(`${model}_${kind}_generate_btn`);
   const outputBox = document.getElementById(
     `${model}_llm_output_${kind}`
@@ -95,26 +92,40 @@ async function generateOutput(model, kind) {
 
   // 3. Call backend
   try {
+    if (btn) btn.disabled = true;
     const response = await fetch(`${APP_ROOT}/generate/${model}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, prompt_type: kind, language_code: languageCode })
     });
 
-    const data = await response.json();
-
-    if (data.error) {
-      outputBox.value = "Error: " + data.error;
-    } else {
-      outputBox.value = data.text;
+    const responseBody = await response.text();
+    let data;
+    try {
+      data = JSON.parse(responseBody);
+    } catch {
+      data = {
+        error: response.redirected
+          ? "Your session may have expired. Reload the page and sign in again."
+          : `The server returned an unreadable response (HTTP ${response.status}). Please retry shortly.`
+      };
     }
 
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      data = { error: "The server returned an invalid response. Please retry shortly." };
+    }
+    if (!response.ok && !data.error) {
+      data.error = `Model request failed (HTTP ${response.status}). Please retry shortly.`;
+    }
+    outputBox.value = data.error ? "Error: " + data.error : (data.text || "No text was returned.");
     renderOutputPreview(outputBox.id);
 
   } catch (err) {
-    console.error(err);
-    outputBox.value = "Request failed.";
+    console.error("Model generation request failed:", err);
+    outputBox.value = "Error: Could not reach the server. Check your connection and retry.";
     renderOutputPreview(outputBox.id);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

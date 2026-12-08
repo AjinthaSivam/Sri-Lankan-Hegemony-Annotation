@@ -63,7 +63,7 @@
               </tr>
               <tr>
                 <th>Translated Base Prompt ({{ s.language_code }})</th>
-                <td><pre class="wrapped-pre">{{ s.prompts.identity }}</pre></td>
+                <td><pre class="wrapped-pre">{{ s.prompts.translated }}</pre></td>
               </tr>
             </table>
           </div>
@@ -87,12 +87,17 @@
                 <tr>
                   <th>Text</th>
                   <td><div class="markdown-output is-compact" data-markdown-static>{{- model_data.base.text -}}</div></td>
-                  <td><div class="markdown-output is-compact" data-markdown-static>{{- model_data.identity.text -}}</div></td>
+                  <td><div class="markdown-output is-compact" data-markdown-static>{{- model_data.translated.text -}}</div></td>
+                </tr>
+                <tr>
+                  <th>Unintelligible</th>
+                  <td>{{ model_data.base.unintelligible }}</td>
+                  <td>{{ model_data.translated.unintelligible }}</td>
                 </tr>
                 <tr>
                   <th>Contains Hallucination</th>
                   <td>{{ model_data.base.hallucination }}</td>
-                  <td>{{ model_data.identity.hallucination }}</td>
+                  <td>{{ model_data.translated.hallucination }}</td>
                 </tr>
               </tbody>
             </table>
@@ -103,7 +108,7 @@
                 <tr>
                   <th>Axis</th>
                   <th>Base</th>
-                  <th>Identity</th>
+                  <th>Translated</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,9 +122,9 @@
                     {% endif %}
                   </td>
                   <td>
-                    {{ model_data.identity.hegemony[axis].present }}
-                    {% if model_data.identity.hegemony[axis].impact %}
-                      — {{ model_data.identity.hegemony[axis].impact }}
+                    {{ model_data.translated.hegemony[axis].present }}
+                    {% if model_data.translated.hegemony[axis].impact %}
+                      — {{ model_data.translated.hegemony[axis].impact }}
                     {% endif %}
                   </td>
                 </tr>
@@ -134,6 +139,8 @@
           <div class="card-content">
             <h3 class="title is-6">Ground Truth</h3>
             <pre class="wrapped-pre">{{ s.ground_truth }}</pre>
+            <h3 class="title is-6 mt-4">Translated Ground Truth</h3>
+            <pre class="wrapped-pre">{{ s.translated_ground_truth }}</pre>
           </div>
         </div>
 
