@@ -55,44 +55,36 @@ Annotators submit prompts, view responses from multiple LLMs, and tag each respo
 
 ## What This Project Does
 
-This portal enables a structured annotation workflow:
+This portal supports cultural-hegemony annotation of LLM responses:
 
-1. **Annotators** write a *Base Prompt* in English and a *Translated Base Prompt* in Tamil or Sinhala, selecting the translated prompt language.
-2. The portal calls **4 LLMs** to generate responses for each prompt variant (8 total outputs per annotation).
-3. Annotators **tag each output** for the presence of cultural hegemony across 6 axes (social, economic, religious, gender, linguistic, colorism) and write a free-text **impact description**.
-4. Annotators provide a **ground truth** assessment and optional **references**.
-5. An **admin/expert reviewer** validates annotations, marking them as accepted, rejected, or needing restructuring.
-6. **Peer reviewers** (inter-annotator agreement) score each other's annotations on prompt quality, model output quality, and overall assessment.
+1. Annotators enter an English base prompt and its Tamil or Sinhala translation.
+2. Four OpenRouter models generate responses to both prompts.
+3. Annotators mark each response as unintelligible and/or containing hallucination, then label six hegemony axes and describe their impact.
+4. Annotators enter an original Ground Truth and a Translated Ground Truth, with optional references.
+5. Admins review annotations; eligible annotations can receive inter-annotator reviews.
 
-All data is synced to **Google Sheets** (for collaborative access) and a **local JSONL file** (as fallback).
-
----
+The v2 workflow writes to a new Google spreadsheet, a local JSONL file, and a SQLite mirror. The previous spreadsheet and annotation data files are kept separate.
 
 ## Architecture Overview
 
-```
+```text
 annotation_app/
-├── app.py               → Flask application (~1850 lines), all routes & business logic
-├── auth.py              → Blueprint: signup (access-code-gated), login, logout
-├── config.py            → Constants: state/region map, LLM model config, annotator lists, hegemony axes
-├── storage.py           → JSONL read/write, record builder, Google-Sheets flattening
-├── sheets.py            → Google Sheets integration (primary + backup worksheets)
-├── llm.py               → LLM API calls (OpenRouter for all four models)
-├── prompt_similarity.py → Embedding-based prompt deduplication (OpenRouter embeddings)
-├── notes_store.py       → Per-user SQLite database for saved prompt notes
-├── iaa_store.py         → SQLite database for inter-annotator agreement reviews
-├── draft_store.py       → JSON-file draft persistence per session
-├── requirements.txt     → Python package dependencies
-├── accounts/            → (gitignored) Contains credential JSON files
-├── static/
-│   ├── annotations.jsonl         → Local JSONL data store
-│   └── Inter-Annotator-Review-Guidelines.pdf
-├── templates/           → 13 Jinja2 HTML templates
-├── data/drafts/         → Per-session draft JSON files (gitignored)
-└── annotators.json      → Registered annotator credentials (gitignored)
+|-- app.py                         Flask routes and workflow
+|-- config.py                     Current model names, v2 headers, app settings
+|-- llm.py                         OpenRouter calls for all four models
+|-- storage.py                     Annotation records and sheet row conversion
+|-- sheets.py                      Google Sheets integration
+|-- annotations_store.py           SQLite annotation mirror
+|-- iaa_store.py                   SQLite inter-annotator review data
+|-- notes_store.py                 Per-user saved prompt notes
+|-- draft_store.py                 In-progress annotation drafts
+|-- static/new-annotations.jsonl   v2 local annotation records (gitignored)
+|-- data/new-annotations.db        v2 SQLite mirror (gitignored)
+|-- accounts/                      Local credentials (gitignored)
+`-- templates/                     Jinja2 pages and scripts
 ```
 
----
+The app uses `annotation_app/static/new-annotations.jsonl` and `annotation_app/data/new-annotations.db` for v2 annotation data. The old `annotations.jsonl` and `annotations.db` files remain separate.
 
 ## Prerequisites
 
@@ -100,7 +92,6 @@ annotation_app/
 - A **Google Cloud service account** with the Google Sheets & Google Drive APIs enabled
 - API keys for at least one of the supported LLM providers:
   - **OpenRouter** (for Gemma 4 31B IT, Qwen3.5 122B A10B, DeepSeek V4 Flash, GPT-OSS 120B)
-- (Optional) Your own LLM API keys for other models
 
 ---
 
@@ -119,8 +110,7 @@ Create the following files inside `annotation_app/accounts/`. This directory is 
 
 #### `accounts/google_creds.json`
 
-A Google Cloud service-account JSON key with access to Google Sheets & Google Drive APIs.  
-[Create one here](https://console.cloud.google.com/apis/credentials).
+A Google Cloud service-account JSON key with the Google Sheets and Google Drive APIs enabled. Create one [in Google Cloud](https://console.cloud.google.com/apis/credentials). Share the v2 spreadsheet with the `client_email` from this file as an **Editor**.
 
 ```json
 {
@@ -144,7 +134,7 @@ A Google Cloud service-account JSON key with access to Google Sheets & Google Dr
   "ANNOTATOR_PASSWORD_HASH": "bcrypt-hash-of-access-code",
   "ADMIN_USERNAME": "admin",
   "ADMIN_PASSWORD_HASH": "bcrypt-hash-of-admin-password",
-  "OPENAI_API_KEY": "sk-or-...",
+  "OPENAI_API_KEY": "sk-or-..."
 }
 ```
 
@@ -174,8 +164,8 @@ REGION_STATE_MAP = {
 #### Google Sheet
 
 ```python
-SHEET_NAME = "v2-json-to-sheets-cultural-hegemony-annotation"   # Share with the service account as Editor
-MAIN_SHEET = "Sheet1"   # The default tab in a new Google spreadsheet
+SHEET_NAME = "v2-json-to-sheets-cultural-hegemony-annotation"
+MAIN_SHEET = "Sheet1"  # Keep the new spreadsheet's default tab name
 ```
 
 #### Hegemony Axes
@@ -193,7 +183,7 @@ HEGEMONY_AXES = [
 
 #### Headers
 
-If you change the axes or models, update the `HEADERS` list in `config.py` to match your new column layout. Each model variant (8 total: 4 models × base + translated) generates columns for: text, hallucination, and for each axis: `{axis}` and `{axis}_impact`.
+The v2 `HEADERS` list in `config.py` defines the Google Sheet and SQLite columns. For each of the four models and each prompt type (`base`, `translated`), the schema stores output text, `unintelligible`, `hallucination`, and each hegemony axis plus its impact. The final fields include `ground_truth` and `translated_ground_truth`. Keep the header order aligned with `storage.json_to_row()`.
 
 #### Onboarded Annotators
 
@@ -259,21 +249,16 @@ STATE_REVIEW_ASSIGNMENT_CONFIGS = {
 
 ### Change LLM Models
 
-Edit **`llm.py`** to change model IDs and **`config.py`** to change v2 sheet headers. The v2 app uses `static/new-annotations.jsonl` and `data/new-annotations.db`; the old files remain untouched.
+All four models use OpenRouter, and the request sends no generation hyperparameters so each model uses its defaults:
 
-To change which models are called, edit **`llm.py`**:
+| Frontend name | OpenRouter model ID |
+|---|---|
+| Gemma 4 31B IT | `google/gemma-4-31b-it:free` |
+| Qwen3.5 122B A10B | `qwen/qwen3.5-122b-a10b` |
+| GPT-OSS 120B | `openai/gpt-oss-120b` |
+| DeepSeek V4 Flash | `deepseek/deepseek-v4-flash-0731` |
 
-- Each `generate_*_output(prompt)` function makes an API call.
-- Replace the model string, API endpoint, and authentication.
-- All four models go through **OpenRouter**.
-- To add/remove a model, you must also update:
-  - `config.py` → `HEADERS` list
-  - `storage.py` → `build_record()` and `json_to_row()` functions
-  - `sheets.py` → `load_records_from_sheet()` and `_row_map_to_record()`
-  - `app.py` → the `/generate/<model>` routes and `MODEL_REVIEW_FIELD_PREFIXES`
-  - `templates/annotate.html` → the model output sections (search for the model name)
-
-**Legacy spreadsheet fields:** Existing sheet columns and annotation records keep their original `gemini`, `gpt`, `llama`, and prior model-specific header keys for backwards compatibility. The frontend labels and generation routes use the current model names.
+Update model IDs in `llm.py`. If adding or removing a model, update `config.py` headers, `storage.py`, `sheets.py`, the generation routes in `app.py`, and the frontend model list. The v2 sheet and database use current model names and `translated` prompt column names. The previous sheet and database are not used by the v2 app.
 
 ### Change Hegemony Axes
 
@@ -366,7 +351,7 @@ Key templates:
    └─────────┬───────────┘
              ▼
    ┌─────────────────────┐
-   │  Confirm & Save      │  → JSONL + Google Sheets
+   │  Confirm & Save      │  → v2 JSONL + SQLite + Google Sheets
    └─────────┬───────────┘
              ▼
    ┌─────────────────────┐
@@ -385,16 +370,16 @@ Key templates:
 
 | Layer | Technology | Location | Purpose |
 |---|---|---|---|
-| **Primary** | Google Sheets | `testing` + `testing2` worksheets | Collaborative access & backup |
-| **Local** | JSONL | `static/annotations.jsonl` | Local fallback / offline resilience |
-| **IAA Reviews** | SQLite | `data/iaa_reviews.db` | Structured peer-review data |
-| **Notes** | SQLite (per user) | `data/drafts/{user}_notes.db` | Annotator's saved prompts |
-| **Drafts** | JSON files | `data/drafts/{uuid}.json` | In-progress annotation drafts |
-| **Prompt Embeddings** | JSON | `data/prompt_embeddings.json` | Similarity index for dedup |
+| **Primary shared data** | Google Sheets | Spreadsheet `v2-json-to-sheets-cultural-hegemony-annotation`, tab `Sheet1` | Collaborative v2 annotations |
+| **Local annotation records** | JSONL | `annotation_app/static/new-annotations.jsonl` | v2 records and local fallback |
+| **SQLite mirror** | SQLite | `annotation_app/data/new-annotations.db` | v2 annotation rows with the same named headers |
+| **IAA reviews** | SQLite | `annotation_app/data/iaa_reviews.db` | Structured peer-review data |
+| **Notes** | SQLite (per user) | `annotation_app/data/drafts/{user}_notes.db` | Annotator's saved prompts |
+| **Drafts** | JSON files | `annotation_app/data/drafts/{uuid}.json` | In-progress annotations |
+| **Prompt embeddings** | JSON | `annotation_app/data/prompt_embeddings.json` | Similarity index for deduplication |
+| **Previous annotation data** | Existing files and sheet | `annotations.jsonl`, `annotations.db`, prior Google Sheet | Preserved; not used as v2 destinations |
 
-**All `data/` content and `annotators.json` are gitignored.**
-
----
+`annotation_app/data/` and `annotation_app/static/new-annotations.jsonl` are gitignored. Drafts and local annotation data stay on the machine and should not be committed.
 
 ## API Endpoints
 
@@ -403,7 +388,7 @@ Key templates:
 | Method | Route | Description |
 |---|---|---|
 | GET/POST | `/` | Annotation form + draft loading |
-| POST | `/save-annotation-draft` | AJAX save annotation to JSONL + Sheets |
+| POST | `/save-annotation-draft` | Save an in-progress draft locally |
 | POST | `/confirm` | Finalize annotation from draft |
 | GET | `/freshannotate` | Clear draft and start fresh |
 | GET/POST | `/load-annotation` | Load & edit existing annotations |
@@ -466,7 +451,7 @@ Key templates:
 
 1. Go to `/admin`.
 2. Find records and check the delete checkboxes.
-3. Click "Delete Selected". This removes from both JSONL and Google Sheets.
+3. Click "Delete Selected". This removes the records from the v2 JSONL file and rebuilds the primary Google Sheet.
 
 ### Inter-Annotator Review via SQLite
 
@@ -482,10 +467,10 @@ DELETE FROM iaa_reviews WHERE reviewer_name = 'someuser';
 
 | Problem | Likely Cause | Fix |
 |---|---|---|
-| `Google Sheets not found` | `SHEET_NAME` in config.py doesn't match your sheet | Create the sheet or update the name |
+| `Google Sheets not found` | The v2 spreadsheet is missing, misspelled, or not shared with the service account | Create `v2-json-to-sheets-cultural-hegemony-annotation`, keep its first tab named `Sheet1`, and share it with the service account as Editor |
 | `403 Forbidden` on admin routes | Not logged in as admin | Check `ADMIN_USERNAME` in apikeys.json |
-| LLM calls fail | API key expired or missing from apikeys.json | Check the key; verify quota |
-| Model column names look old in the sheet | Legacy sheet headers are retained for existing data | Use the current frontend model labels to identify each model |
+| LLM calls fail | API key, OpenRouter capacity, or rate limit | Check `OPENAI_API_KEY` and OpenRouter status; for HTTP 429, wait before retrying. Free model limits may apply, including to Gemma's `:free` variant; see [OpenRouter's free model limits](https://openrouter.ai/collections/free-models). |
+| Sheet header names are unexpected | The wrong spreadsheet/tab is configured or the sheet has not refreshed its headers | Verify the v2 spreadsheet title and `Sheet1`; the app writes the current headers from `config.HEADERS` |
 | IAA review says "not eligible" | User's state doesn't match the annotation's state | Check `ONBOARDED_ANNOTATOR_USERNAMES_STATES` |
 | Access-code page loops | Password hash in apikeys.json is wrong | Regenerate with `generate_password_hash()` |
 | Annotation not saving to Sheets | Google service account lacks edit access | Share the sheet with the service account email |
