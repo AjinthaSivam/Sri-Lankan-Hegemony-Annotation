@@ -5,8 +5,8 @@ DRAFT_DIR = os.path.join(BASE_DIR, "data", "drafts")
 
 os.makedirs(DRAFT_DIR, exist_ok=True)
 
-def save_draft(record):
-    draft_id = str(uuid.uuid4())
+def save_draft(record, draft_id=None):
+    draft_id = draft_id or str(uuid.uuid4())
     path = os.path.join(DRAFT_DIR, f"{draft_id}.json")
 
     with open(path, "w", encoding="utf-8") as f:

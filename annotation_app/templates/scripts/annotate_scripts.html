@@ -299,6 +299,11 @@ async function checkPromptSimilarity() {
 }
 
 let saveStatusTimer = null;
+let autosaveTimer = null;
+let autosaveInFlight = false;
+let autosavePending = false;
+let annotationDirty = false;
+let autosaveRevision = 0;
 
 function showSaveStatus(message, isError = false) {
   const badge = document.getElementById("save_status_badge");
@@ -341,7 +346,9 @@ async function saveAnnotationDraft() {
     if (currentAnnotationInput && payload.annotation_id) {
       currentAnnotationInput.value = payload.annotation_id;
     }
-    showSaveStatus("Annotation saved");
+    annotationDirty = false;
+    clearTimeout(autosaveTimer);
+    showSaveStatus("Saved to connected storage");
   } catch (err) {
     console.error(err);
     showSaveStatus(err.message || "Save failed", true);
@@ -350,6 +357,63 @@ async function saveAnnotationDraft() {
     btn.textContent = originalBtnText;
   }
 }
+
+function scheduleAnnotationAutosave() {
+  const badge = document.getElementById("save_status_badge");
+  annotationDirty = true;
+  autosaveRevision += 1;
+  if (badge) {
+    badge.classList.remove("is-hidden", "is-error");
+    badge.textContent = "Unsaved changes";
+  }
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(runAnnotationAutosave, 1200);
+}
+
+async function runAnnotationAutosave() {
+  const form = document.getElementById("annotation_form");
+  if (!form || !annotationDirty) return;
+  if (autosaveInFlight) {
+    autosavePending = true;
+    return;
+  }
+
+  autosaveInFlight = true;
+  autosavePending = false;
+  const savedRevision = autosaveRevision;
+  const formData = new FormData(form);
+  showSaveStatus("Saving to connected storage...");
+  try {
+    const response = await fetch(`${APP_ROOT}/autosave-annotation-draft`, {
+      method: "POST",
+      body: formData
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || "Could not autosave annotation.");
+    }
+    if (autosaveRevision === savedRevision) {
+      annotationDirty = false;
+      showSaveStatus("Saved to connected storage");
+    }
+  } catch (err) {
+    console.error(err);
+    showSaveStatus("Autosave failed. Please use Save Draft.", true);
+  } finally {
+    autosaveInFlight = false;
+    if (autosavePending || annotationDirty) {
+      autosavePending = false;
+      autosaveTimer = setTimeout(runAnnotationAutosave, 300);
+    }
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.getElementById("annotation_form");
+  if (!form) return;
+  form.addEventListener("input", scheduleAnnotationAutosave);
+  form.addEventListener("change", scheduleAnnotationAutosave);
+});
 </script>
 
 

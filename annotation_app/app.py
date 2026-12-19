@@ -1025,22 +1025,49 @@ def annotate():
 def save_annotation_draft():
     try:
         record = build_record(request.form)
-        editing_id = session.get("editing_id")
-        annotation_id, mode = _persist_annotation_record(record, editing_id=editing_id)
+        draft_id = session.get("draft_id")
+        draft_id = save_draft(record, draft_id=draft_id)
+        session["draft_id"] = draft_id
+        annotation_id, mode = _persist_annotation_record(
+            record,
+            editing_id=session.get("editing_id"),
+        )
         session["editing_id"] = annotation_id
-
         return jsonify({
             "ok": True,
             "annotation_id": annotation_id,
             "mode": mode,
             "saved_at": datetime.utcnow().isoformat(),
-            "message": "Annotation saved."
+            "message": "Draft saved to connected storage."
         })
     except Exception as e:
         return jsonify({
             "ok": False,
             "error": f"Could not save annotation: {e}"
         }), 500
+
+
+@app.route("/autosave-annotation-draft", methods=["POST"])
+@login_required
+def autosave_annotation_draft():
+    try:
+        record = build_record(request.form)
+        draft_id = session.get("draft_id")
+        draft_id = save_draft(record, draft_id=draft_id)
+        session["draft_id"] = draft_id
+        annotation_id, mode = _persist_annotation_record(
+            record,
+            editing_id=session.get("editing_id"),
+        )
+        session["editing_id"] = annotation_id
+        return jsonify({
+            "ok": True,
+            "annotation_id": annotation_id,
+            "mode": mode,
+            "saved_at": datetime.utcnow().isoformat(),
+        })
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"Could not autosave annotation: {e}"}), 500
 
 
 @app.route("/notes", methods=["GET", "POST"])
