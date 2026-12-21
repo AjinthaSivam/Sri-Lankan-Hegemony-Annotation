@@ -1003,6 +1003,13 @@ def annotate():
             return "Please select Tamil or Sinhala for the Translated Base Prompt.", 400
         record = build_record(request.form)
 
+        # Keep the existing ID visible on the review screen when this form was
+        # opened from Load Annotation. build_record() otherwise generates a
+        # fresh ID for every form submission, even when editing an existing row.
+        editing_id = session.get("editing_id")
+        if editing_id:
+            record["id"] = editing_id
+
         draft_id = save_draft(record)
         session["draft_id"] = draft_id
 
