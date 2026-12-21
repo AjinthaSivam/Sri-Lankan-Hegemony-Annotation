@@ -65,8 +65,6 @@ app.secret_key = KEYS["FLASK_SECRET_KEY"]
 app.register_blueprint(auth_bp)
 initialize_iaa_storage()
 initialize_annotation_storage()
-for _existing_annotation in load_records():
-    upsert_annotation_row(json_to_row(_existing_annotation))
 
 # If set, /examples will show only these annotation IDs (in this exact order).
 # Leave empty to use automatic latest-complete sampling.
@@ -607,29 +605,10 @@ def _load_annotation_record(annotation_id):
         data_source = "Google Sheets"
         load_error = None
     except Exception as e:
-        records = load_records()
-        data_source = "Local JSONL (fallback)"
-        load_error = f"Could not load records from Google Sheets: {e}. Showing local data."
+        return None, "Google Sheets", f"Could not load records from Google Sheets: {e}."
 
     record = next((r for r in records if r.get("id") == annotation_id), None)
     return record, data_source, load_error
-
-
-def _sync_local_record_fields(record_id, field_updates):
-    records = load_records()
-    updated = False
-
-    for record in records:
-        if record.get("id") != record_id:
-            continue
-        record.update(field_updates)
-        updated = True
-        break
-
-    if updated:
-        rewrite_jsonl(records)
-
-    return updated
 
 
 def _is_checked_value(value):
@@ -808,38 +787,27 @@ def _persist_annotation_record(record, editing_id=None):
     Returns: (saved_annotation_id, mode) where mode is 'created' or 'updated'.
     """
     if editing_id:
-        records = load_records()
-        record_exists = any(r["id"] == editing_id for r in records)
+        # Google Sheets is the source of truth, including when the deployment
+        # has no local annotation files.
+        sheet_records = load_records_from_sheet()
+        existing_record = next((r for r in sheet_records if r["id"] == editing_id), None)
 
-        # If stale editing_id leaked in session, fall back to creating a new row.
-        if not record_exists:
-            write_jsonl(record)
-            append_row(json_to_row(record))
-            upsert_annotation_row(json_to_row(record))
-            _safe_upsert_prompt_embedding(record)
-            return record["id"], "created"
+        # Never turn a failed edit lookup into an append: that would duplicate
+        # or resurrect a record under a new ID. Report the stale edit instead.
+        if not existing_record:
+            raise ValueError(f"Annotation {editing_id} was not found in Google Sheets.")
 
-        existing_record = next((r for r in records if r["id"] == editing_id), None)
         record = _preserve_record_fields(
             record,
             existing_record,
             ["expert_reviews", "isAccept", "annotator_addressed"],
         )
         record["id"] = editing_id
-        updated_records = []
-        for r in records:
-            if r["id"] == editing_id:
-                updated_records.append(record)
-            else:
-                updated_records.append(r)
-
-        rewrite_jsonl(updated_records)
         update_row_by_id(editing_id, json_to_row(record))
         upsert_annotation_row(json_to_row(record))
         _safe_upsert_prompt_embedding(record)
         return editing_id, "updated"
 
-    write_jsonl(record)
     append_row(json_to_row(record))
     upsert_annotation_row(json_to_row(record))
     _safe_upsert_prompt_embedding(record)
@@ -1400,7 +1368,7 @@ def confirm():
 @app.route("/records")
 @admin_required
 def records():
-    records = load_records()
+    records = load_records_from_sheet()
     # show newest first
     records.reverse()
     return render_template("records.html", records=records)
@@ -1415,9 +1383,9 @@ def admin():
     try:
         records = load_records_from_sheet()
     except Exception as e:
-        records = load_records()
-        data_source = "Local JSONL (fallback)"
-        error = f"Could not load records from Google Sheets: {e}. Showing local data."
+        records = []
+        data_source = "Google Sheets unavailable"
+        error = f"Could not load records from Google Sheets: {e}."
 
     query_state = (request.args.get("state") or "").strip()
     query_annotator = (request.args.get("annotator") or "").strip()
@@ -1613,8 +1581,8 @@ def admin_dashboard_stats():
     try:
         records = load_records_from_sheet()
     except Exception as e:
-        records = load_records()
-        data_source = f"Local JSONL (fallback): {e}"
+        records = []
+        data_source = f"Google Sheets unavailable: {e}"
 
     try:
         annotators = load_annotators()
@@ -1720,14 +1688,7 @@ def admin_load_annotation(annotation_id):
 
         try:
             update_row_by_id(annotation_id, json_to_row(updated_record))
-            _sync_local_record_fields(
-                annotation_id,
-                {
-                    "expert_reviews": updated_record.get("expert_reviews", ""),
-                    "isAccept": updated_record.get("isAccept", ""),
-                    "annotator_addressed": updated_record.get("annotator_addressed", ""),
-                },
-            )
+            upsert_annotation_row(json_to_row(updated_record))
             return redirect(url_for("admin_load_annotation", annotation_id=annotation_id, saved="1"))
         except Exception as e:
             admin_review_error = f"Could not save expert review: {e}"
@@ -1756,23 +1717,15 @@ def admin_delete():
     # if not delete_ids:
     #     return redirect(url_for("admin"))
 
-    records = load_records()
+    records = load_records_from_sheet()
 
     # Filter out deleted records
     remaining = [r for r in records if r["id"] not in delete_ids]
     for deleted_id in delete_ids:
         remove_prompt_embedding(deleted_id)
 
-    # Rewrite JSONL
-    rewrite_jsonl(remaining)
-
     clear_sheet_data()
-
-    # Rebuild Google Sheet
-    try:
-        rebuild_sheet_from_records(remaining)
-    except Exception as e:
-        print("Sheet rebuild failed:", e)
+    rebuild_sheet_from_records(remaining)
 
     return redirect(url_for("admin"))
 
